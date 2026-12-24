@@ -14,7 +14,7 @@ spring:
       enabled: true
   mvc:
     problemdetails:
-      enabled: true
+      enabled: false   # ApiExceptionHandler renders every error as a problem detail
 
 ledger:
   outbox:
