@@ -66,14 +66,23 @@ A few decisions worth explaining:
 
 ## Why the lock order matters
 
-Before writing the Java code, I tested the locking strategy directly against Postgres with a small Python script. The naive approach (lock the sender, then the receiver) fails as soon as A→B and B→A transfers run at the same time:
+Before writing the Java code, I tested the locking strategy directly against Postgres with a small Python script, [`experiments/lock_order.py`](experiments/lock_order.py). It runs 16 threads × 100 transfers between two accounts, half A→B and half B→A at the same time. The naive approach (lock the sender, then the receiver) fails as soon as both directions overlap:
 
-| Locking strategy | A↔B transfers in both directions | Deadlocks |
+| Locking strategy | A↔B transfers in both directions | Deadlocks (3 runs) |
 |---|---|---|
-| sender first, then receiver | 1,600 | **761** |
-| both accounts, `ORDER BY id` | 1,600 | **0** |
+| sender first, then receiver | 1,600 | **1,527 / 1,497 / 1,520** (about 1,500) |
+| both accounts, `ORDER BY id` | 1,600 | **0 / 0 / 0** |
 
-Postgres detects the deadlock and kills one transaction, so the data stays correct. But each of those is a failed payment the user sees. Locking both rows in a single ordered statement removes the cycle completely. `ConcurrencyTest.oppositeDirectionTransfersDoNotDeadlock` keeps this from regressing.
+Postgres detects the deadlock and kills one transaction, so the data stays correct: the total balance is unchanged after every run. But each of those is a failed payment the user sees. Locking both rows in a single ordered statement removes the cycle completely. `ConcurrencyTest.oppositeDirectionTransfersDoNotDeadlock` keeps this from regressing.
+
+To reproduce (needs Python 3 and `psycopg`, against a database with the Flyway schema applied):
+
+```bash
+pip install "psycopg[binary]"
+python experiments/lock_order.py "dbname=ledger user=postgres"
+```
+
+The script lowers `deadlock_timeout` to 50 ms for its own sessions so Postgres reports each deadlock quickly. That changes how fast a deadlock is detected, not whether one happens. Exact counts vary with the machine and timing; the naive version deadlocks on most transfers, the ordered version never does.
 
 ## Transactional outbox
 
