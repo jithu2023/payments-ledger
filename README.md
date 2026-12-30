@@ -58,7 +58,7 @@ A few decisions worth explaining:
 
 **Deposits are double-entry too.** Each currency has a system "external" account that is allowed to go negative. A deposit moves money from that account to the customer, so the sum of all balances per currency is always exactly zero. Reconciliation checks this.
 
-**Overdraft protection lives in the database.** `CHECK (balance >= 0 OR allow_negative)` is the last line of defence. The application checks first so it can return a clean 422, but even a bug in the service code could not drive a customer balance negative.
+**Overdraft protection lives in the database.** `CHECK (allow_negative OR balance_minor >= 0)` is the last line of defence. The application checks first so it can return a clean 422, but even a bug in the service code could not drive a customer balance negative.
 
 **Rejections are stored.** If a transfer fails for insufficient funds and the client retries after the account is topped up, it still gets the original rejection. A retry should repeat the answer, not re-run the operation. A new attempt needs a new key.
 
